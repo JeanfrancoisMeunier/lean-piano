@@ -37,5 +37,5 @@ const read = (key, fallback) => {
 };
 export const getProgress = (id) => read(`lean-piano:progress:${id}`, {});
 export const saveProgress = (id, p) => localStorage.setItem(`lean-piano:progress:${id}`, JSON.stringify(p));
-export const getSettings = () => ({ metronome: true, otherHand: true, zoom: null, ...read('lean-piano:settings', {}) });
+export const getSettings = () => ({ metronome: true, otherHand: true, zoom: null, mic: false, micDelay: 40, ...read('lean-piano:settings', {}) });
 export const saveSettings = (s) => localStorage.setItem('lean-piano:settings', JSON.stringify(s));

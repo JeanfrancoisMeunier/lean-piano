@@ -5,6 +5,7 @@ import { RUNGS, STREAK, targetRung, rungForSpeed, emptyEntry, record, dailyPlan,
 import * as store from './store.js';
 import * as audio from './audio.js';
 import { Piano, supported } from './piano.js';
+import { Mic, supported as micSupported } from './mic.js';
 import { Roll, zoomRange } from './roll.js';
 
 const app = document.getElementById('app');
@@ -217,6 +218,17 @@ class Practice {
     this.fails = 0;
     this.wasReview = Boolean(this.entry.masteredOn);
     this.wasConnected = piano.connected;
+    this.mic = new Mic({
+      candidates: (at) => this.session?.candidates(at - this.settings.micDelay) ?? [],
+      onNote: (pitch, at) => {
+        this.key(pitch, true, at - this.settings.micDelay);
+        setTimeout(() => this.key(pitch, false), 250);
+      },
+      onLost: () => {
+        this.stop();
+        toast('Le micro a été coupé. Touche « Jouer avec le micro » pour le relancer.');
+      },
+    });
     this.build();
     this.followRung();
     this.roll = new Roll(this.canvas);
@@ -235,6 +247,7 @@ class Practice {
       this.tick(now);
     };
     this.frame = requestAnimationFrame(this.loop);
+    if (this.settings.mic && !piano.connected) this.startMic();
   }
 
   get entry() {
@@ -242,7 +255,7 @@ class Practice {
   }
 
   get verified() {
-    return piano.connected || this.touched;
+    return piano.connected || this.touched || this.mic.on;
   }
 
   // ----- construction de l'écran -----
@@ -274,6 +287,11 @@ class Practice {
     this.tempo = h('output', {});
     this.tempoBox = h('label', { className: 'tempo' }, 'Tempo', this.slider, this.tempo);
     this.goal = h('p', { className: 'goal' });
+    this.micButton = h('button', { onclick: () => this.toggleMic() });
+    this.meter = h('i', {});
+    this.micBox = h('div', { className: 'mic' }, this.micButton,
+      this.micInfo = h('span', { className: 'quiet' }, h('span', { className: 'meter' }, this.meter),
+        'Pose l’appareil près du piano. Les fausses notes ne sont pas toujours repérées.'));
     this.selfCheck = h('div', { className: 'self', hidden: true },
       h('span', {}, 'Sans piano connecté, juge toi-même :'),
       h('button', { onclick: () => this.selfReport(true) }, 'Réussi'),
@@ -291,7 +309,7 @@ class Practice {
     // tempo, métronome et accompagnement n'ont pas de sens quand le morceau attend
     this.rhythmOptions = h('div', { className: 'options' },
       toggle('Métronome', 'metronome'),
-      (step.type === 'R' || step.type === 'L') && toggle("Jouer l'autre main", 'otherHand'));
+      this.otherHand = h('span', { hidden: step.type === 'B' || step.type === 'E' }, toggle("Jouer l'autre main", 'otherHand')));
 
     this.screen = h('div', { className: 'practice' },
       header(
@@ -305,7 +323,7 @@ class Practice {
         h('div', { className: 'options' },
           this.rhythmOptions,
           this.zoomButton),
-        this.goal, this.selfCheck));
+        this.goal, this.micBox, this.selfCheck));
     app.replaceChildren(this.screen);
   }
 
@@ -325,6 +343,29 @@ class Practice {
     this.refresh();
   }
 
+  async startMic() {
+    try {
+      await this.mic.start();
+      if (this.closed || piano.connected) this.mic.stop();
+    } catch (e) {
+      this.settings.mic = false;
+      store.saveSettings(this.settings);
+      toast(e.name === 'NotAllowedError'
+        ? "L'accès au micro est refusé. Autorise-le dans les réglages du site, puis réessaie."
+        : 'Aucun micro utilisable sur cet appareil.');
+    }
+    if (!this.closed) this.refresh();
+  }
+
+  async toggleMic() {
+    this.stop();
+    if (this.mic.on) this.mic.stop();
+    else await this.startMic();
+    this.settings.mic = this.mic.on;
+    store.saveSettings(this.settings);
+    this.refresh();
+  }
+
   setMode(mode) {
     this.stop();
     this.mode = mode;
@@ -339,6 +380,11 @@ class Practice {
     this.rhythmButton.ariaPressed = String(this.mode === 'rhythm');
     this.tempo.textContent = percent(this.speed);
     this.tempoBox.hidden = this.rhythmOptions.hidden = this.mode === 'wait';
+    this.micBox.hidden = !micSupported || piano.connected;
+    this.micInfo.hidden = !this.mic.on;
+    this.micButton.textContent = this.mic.on ? 'Couper le micro' : 'Jouer avec le micro';
+    // l'autre main jouée par l'appareil serait entendue par le micro
+    this.otherHand.hidden = this.mic.on || this.step.type === 'B' || this.step.type === 'E';
     this.selfCheck.hidden = this.verified || this.mode === 'wait';
 
     const e = this.entry;
@@ -366,15 +412,17 @@ class Practice {
   play(mode = this.mode) {
     this.stop();
     audio.wake();
+    this.mic.wake();
     this.message.hidden = true;
     const listening = mode === 'listen';
     this.session = new Session(this.exercise, {
       mode,
       speed: listening && this.mode === 'wait' ? 1 : this.speed,
+      heard: this.mic.on,
       onNote: (n, at, ms) => {
-        if (listening || (!n.mine && this.settings.otherHand)) audio.playNote(n.pitch, n.vel, at, ms);
+        if (listening || (!n.mine && this.settings.otherHand && !this.mic.on)) audio.playNote(n.pitch, n.vel, at, ms);
       },
-      onClick: (c) => (c.countIn || this.settings.metronome) && audio.playClick(c.accent, c.at),
+      onClick: (c) => (c.countIn || this.settings.metronome) && audio.playClick(c.accent, c.at, this.mic.on),
       onEnd: (result) => this.ended(result),
     });
     this.session.start(performance.now());
@@ -383,7 +431,7 @@ class Practice {
       else lock.release();
     }, () => {});
     this.refresh();
-    if (mode === 'wait' && !this.verified) this.say('Le morceau attend tes notes', "Connecte le piano, ou joue sur le clavier à l'écran.");
+    if (mode === 'wait' && !this.verified) this.say('Le morceau attend tes notes', "Connecte le piano, utilise le micro, ou joue sur le clavier à l'écran.");
   }
 
   stop() {
@@ -401,10 +449,16 @@ class Practice {
   ended(result) {
     if (!result) return this.stop();
     if (!this.verified) return this.again(900); // personne ne joue sur un clavier connecté : on boucle
+    if (this.mic.on && this.mode === 'rhythm' && result.total >= 6 && result.accuracy >= 0.7) {
+      // le retard du micro dépend de l'appareil : on l'apprend en jouant
+      this.settings.micDelay = Math.round(Math.min(350, Math.max(0, this.settings.micDelay + result.gap * 0.7)));
+      store.saveSettings(this.settings);
+    }
     this.report(result.success, this.describe(result));
   }
 
   describe(r) {
+    if (this.mic.on) return this.mode === 'wait' ? "Passage joué jusqu'au bout." : `${r.total - r.missed} notes entendues sur ${r.total}.`;
     if (this.mode === 'wait') return r.errors === 0 ? 'Aucune fausse note.' : `${r.errors} hésitation${r.errors > 1 ? 's' : ''} sur ${r.total}.`;
     const extra = r.extras ? `, ${r.extras} en trop` : '';
     return `${r.total - r.missed} notes sur ${r.total}${extra}.`;
@@ -503,6 +557,7 @@ class Practice {
       toast('Le piano est déconnecté. Vérifie le câble USB et que le P-45 est allumé.');
     }
     this.wasConnected = piano.connected;
+    if (piano.connected) this.mic.stop();
     this.refresh();
   }
 
@@ -510,6 +565,7 @@ class Practice {
 
   tick(now) {
     this.session?.update(now);
+    if (this.mic.on) this.meter.style.width = `${this.mic.level * 100}%`;
     const s = this.session;
     const expected = new Map();
     for (const pitch of s?.expected ?? []) {
@@ -528,7 +584,9 @@ class Practice {
   }
 
   close() {
+    this.closed = true;
     this.stop();
+    this.mic.stop();
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.abort.abort();

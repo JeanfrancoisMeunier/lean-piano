@@ -1,7 +1,7 @@
 // Hors ligne : le réseau d'abord, la copie locale sinon.
-const CACHE = 'lean-piano-2';
+const CACHE = 'lean-piano-3';
 const FILES = ['./', 'style.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
-  ...['app', 'audio', 'judge', 'midi', 'piano', 'progress', 'roll', 'session', 'song', 'store'].map((n) => `js/${n}.js`)];
+  ...['app', 'audio', 'hear', 'judge', 'mic', 'mic-worklet', 'midi', 'piano', 'progress', 'roll', 'session', 'song', 'store'].map((n) => `js/${n}.js`)];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

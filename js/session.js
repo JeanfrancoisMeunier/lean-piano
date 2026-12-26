@@ -3,11 +3,13 @@ import { WaitJudge, RhythmJudge } from './judge.js';
 
 const AHEAD = 120; // ms d'avance pour programmer les sons
 const TAIL = 250; // ms laissées après la dernière mesure
+// Au micro, une note peut être masquée par les autres et l'heure est moins précise.
+const HEARD = { share: 0.6, window: 280, misses: 0.3 };
 
 export class Session {
   // mode : 'wait' | 'rhythm' | 'listen'
-  constructor(exercise, { mode, speed = 1, onNote, onClick, onEnd }) {
-    Object.assign(this, { exercise, mode, speed: mode === 'wait' ? 1 : speed, onNote, onClick, onEnd });
+  constructor(exercise, { mode, speed = 1, heard = false, onNote, onClick, onEnd }) {
+    Object.assign(this, { exercise, mode, heard, speed: mode === 'wait' ? 1 : speed, onNote, onClick, onEnd });
     this.running = false;
     this.marks = new Map(); // note -> 'good' | 'missed'
   }
@@ -22,12 +24,12 @@ export class Session {
     this.pos = x.startSec - this.lead;
     this.running = true;
 
-    if (mode === 'wait') this.judge = new WaitJudge(x.groups);
+    if (mode === 'wait') this.judge = new WaitJudge(x.groups, this.heard ? HEARD.share : 1);
     if (mode === 'rhythm') {
       const expected = x.groups.flatMap((g) =>
         g.pitches.map((pitch) => ({ pitch, at: this.at(g.sec), notes: g.notes.filter((n) => n.pitch === pitch) })),
       );
-      this.judge = new RhythmJudge(expected);
+      this.judge = this.heard ? new RhythmJudge(expected, HEARD.window, HEARD.misses) : new RhythmJudge(expected);
     }
 
     this.queue = [];
@@ -70,7 +72,7 @@ export class Session {
         if (!e.hit && now > e.at + this.judge.windowMs) for (const n of e.notes) this.marks.set(n, 'missed');
       }
     }
-    if (now >= this.at(x.endSec) + TAIL) this.finish();
+    if (now >= this.at(x.endSec) + Math.max(TAIL, this.judge?.windowMs ?? 0)) this.finish();
   }
 
   noteOn(pitch, now) {
@@ -88,6 +90,14 @@ export class Session {
       this.pos = Math.max(this.pos, g.sec);
     }
     return status;
+  }
+
+  // Notes à guetter au micro à cet instant.
+  candidates(now) {
+    if (!this.running || this.mode === 'listen') return [];
+    if (this.mode === 'wait') return this.judge.expected;
+    const near = this.judge.expected.filter((e) => !e.hit && Math.abs(e.at - now) <= this.judge.windowMs);
+    return [...new Set(near.map((e) => e.pitch))];
   }
 
   get expected() {

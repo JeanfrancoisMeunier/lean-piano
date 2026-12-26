@@ -43,12 +43,13 @@ export function playNote(pitch, vel = 70, at = performance.now(), ms = 400) {
   start(osc, t, t + len + 0.6);
 }
 
-export function playClick(accent, at) {
+// discreet : clic très aigu, hors de la zone écoutée par le micro
+export function playClick(accent, at, discreet = false) {
   if (!ctx) return;
   const t = when(at);
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.frequency.value = accent ? 1760 : 1175;
+  osc.frequency.value = (accent ? 1760 : 1175) * (discreet ? 4.5 : 1);
   gain.gain.setValueAtTime(accent ? 0.4 : 0.22, t);
   gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
   osc.connect(gain).connect(master);

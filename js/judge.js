@@ -3,8 +3,10 @@
 const allowance = (total, ratio) => Math.max(total > 3 ? 1 : 0, Math.floor(total * ratio));
 
 export class WaitJudge {
-  constructor(groups) {
+  // share : part d'un accord à entendre pour avancer (1 = toutes les notes)
+  constructor(groups, share = 1) {
     this.groups = groups;
+    this.share = share;
     this.index = 0;
     this.played = new Set();
     this.early = new Set();
@@ -19,12 +21,17 @@ export class WaitJudge {
     return this.done ? [] : this.groups[this.index].pitches.filter((p) => !this.played.has(p));
   }
 
+  get complete() {
+    const { pitches } = this.groups[this.index];
+    return pitches.length - this.expected.length >= Math.ceil(pitches.length * this.share);
+  }
+
   noteOn(pitch) {
     if (this.done) return 'ignored';
     const group = this.groups[this.index];
     if (group.pitches.includes(pitch) && !this.played.has(pitch)) {
       this.played.add(pitch);
-      if (this.expected.length === 0) this.advance();
+      if (this.complete) this.advance();
       return 'good';
     }
     if (this.groups[this.index + 1]?.pitches.includes(pitch) && !this.early.has(pitch)) {
@@ -41,7 +48,7 @@ export class WaitJudge {
       this.index++;
       this.played = this.early;
       this.early = new Set();
-    } while (!this.done && this.expected.length === 0);
+    } while (!this.done && this.complete);
   }
 
   result() {
@@ -58,11 +65,13 @@ export class WaitJudge {
 
 export class RhythmJudge {
   // expected : [{pitch, at}] avec « at » en millisecondes
-  constructor(expected, windowMs = 180) {
+  constructor(expected, windowMs = 180, missRatio = 0.15) {
     this.windowMs = windowMs;
+    this.missRatio = missRatio;
     this.expected = expected.map((e) => ({ ...e, hit: false }));
     this.first = Math.min(...expected.map((e) => e.at));
     this.extras = 0;
+    this.gaps = [];
   }
 
   noteOn(pitch, at) {
@@ -74,6 +83,7 @@ export class RhythmJudge {
     }
     if (best) {
       best.hit = true;
+      this.gaps.push(at - best.at);
       return { status: 'good', expected: best };
     }
     if (at < this.first - this.windowMs) return { status: 'ignored' };
@@ -84,12 +94,14 @@ export class RhythmJudge {
   result() {
     const total = this.expected.length;
     const missed = this.expected.filter((e) => !e.hit).length;
-    const max = allowance(total, 0.15);
+    const max = allowance(total, this.missRatio);
+    const gaps = this.gaps.sort((a, b) => a - b);
     return {
       total,
       errors: missed + this.extras,
       missed,
       extras: this.extras,
+      gap: gaps[gaps.length >> 1] ?? 0, // retard habituel, en ms
       accuracy: total ? (total - missed) / total : 1,
       success: missed <= max && this.extras <= max,
     };

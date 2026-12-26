@@ -98,7 +98,7 @@ span.piano-chip { color: var(--quiet); }
 .message strong { font-size: 1.375rem; line-height: 1.2; }
 .message .primary { background: #fff; color: var(--ink); margin-top: .5rem; }
 .controls { display: grid; gap: .5rem; padding: .75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom)); }
-.main, .options, .goal, .self { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.main, .options, .goal, .self, .mic { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .main .primary { min-width: 8.5rem; }
 .segmented { display: flex; }
 .segmented button { border-radius: 0; }
@@ -115,6 +115,12 @@ span.piano-chip { color: var(--quiet); }
 .dots { display: inline-flex; gap: 5px; }
 .dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--good); }
 .dots i.on { background: var(--good); }
+
+.mic { flex-wrap: nowrap; }
+.mic button { flex: none; }
+.mic > span { font-size: .875rem; line-height: 1.35; max-width: 70ch; }
+.meter { display: block; width: 100%; max-width: 160px; height: 6px; margin-bottom: .3rem; background: var(--line); border-radius: 3px; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--good); }
 
 #toast {
   position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none;
@@ -139,7 +145,7 @@ span.piano-chip { color: var(--quiet); }
 }
 /* petit écran : pendant le jeu, ne garder que le bouton Arrêter */
 @media (max-width: 640px), (max-height: 480px) {
-  .playing :is(.options, .goal, .self, .main > :not(.primary)) { display: none; }
+  .playing :is(.options, .goal, .self, .mic, .main > :not(.primary)) { display: none; }
 }
 /* téléphone couché : toute la place aux notes */
 @media (max-height: 480px) {
