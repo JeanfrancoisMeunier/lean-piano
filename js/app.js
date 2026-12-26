@@ -138,7 +138,8 @@ async function showSongs() {
       backupBox(songs),
       h('p', { className: 'quiet credit' }, 'Sons de piano : ',
         h('a', { href: 'https://archive.org/details/SalamanderGrandPianoV3' }, 'Salamander Grand Piano'), ', Alexander Holm, ',
-        h('a', { href: 'https://creativecommons.org/licenses/by/3.0/deed.fr' }, 'CC BY 3.0'), ' (sons raccourcis et adaptés).')),
+        h('a', { href: 'https://creativecommons.org/licenses/by/3.0/deed.fr' }, 'CC BY 3.0'), ' (sons raccourcis et adaptés).'),
+      h('p', { className: 'quiet credit' }, '© 2026 Lean Piano. Tous droits réservés, sauf les sons et les morceaux du catalogue.')),
   );
 }
 

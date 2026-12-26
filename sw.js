@@ -1,6 +1,6 @@
 // Hors ligne : chaque version est copiée d'un bloc puis servie telle quelle, pour ne jamais mélanger deux versions.
 // Sur l'ordinateur (localhost), le réseau passe d'abord : les fichiers y sont toujours à jour.
-const CACHE = 'lean-piano-6';
+const CACHE = 'lean-piano-7';
 const SOUNDS = 'lean-piano-sons-1'; // gardés d'une version à l'autre
 const NOTES = ['A0', ...[1, 2, 3, 4, 5, 6, 7].flatMap((o) => ['C', 'Ds', 'Fs', 'A'].map((n) => n + o)), 'C8'].map((n) => `piano/${n}.mp3`);
 const FILES = ['./', 'style.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
