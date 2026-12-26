@@ -11,7 +11,7 @@ export function parseMidi(buffer) {
   const ppq = (d[12] << 8) | d[13];
   if (ppq & 0x8000 || ppq === 0) throw new Error("Ce type de fichier MIDI (temps SMPTE) n'est pas pris en charge.");
 
-  const out = { ppq, flats: false, tempos: [], timeSigs: [], parts: [] };
+  const out = { ppq, flats: false, tempos: [], timeSigs: [], parts: [], pedal: [] };
   let p = 8 + u32(4);
   while (p + 8 <= d.length) {
     const id = tag(p);
@@ -24,9 +24,31 @@ export function parseMidi(buffer) {
   }
   out.parts = out.parts.filter((part) => part.notes.length);
   if (!out.parts.length) throw new Error('Ce fichier MIDI ne contient aucune note.');
+  holdWithPedal(out);
   out.tempos.sort((a, b) => a.tick - b.tick);
   out.timeSigs.sort((a, b) => a.tick - b.tick);
   return out;
+}
+
+// Pédale enfoncée, une note relâchée continue de sonner : « ring » est la fin réelle du son.
+function holdWithPedal({ parts, pedal }) {
+  const spans = [];
+  const down = new Map();
+  for (const { tick, id, on } of pedal.sort((a, b) => a.tick - b.tick)) {
+    if (on && !down.has(id)) down.set(id, tick);
+    if (!on && down.has(id)) {
+      spans.push([down.get(id), tick]);
+      down.delete(id);
+    }
+  }
+  if (!spans.length) return;
+  for (const { notes } of parts) {
+    for (const n of notes) {
+      const off = n.tick + n.dur;
+      const end = Math.max(off, ...spans.filter(([a, b]) => a <= off && b > off).map(([, b]) => b));
+      if (end > off) n.ring = end;
+    }
+  }
 }
 
 function readTrack(d, p, end, out) {
@@ -88,6 +110,7 @@ function readTrack(d, p, end, out) {
     const kind = status & 0xf0;
     const channel = status & 0x0f;
     const v = kind === 0xc0 || kind === 0xd0 ? 0 : byte();
+    if (kind === 0xb0 && a === 64) out.pedal.push({ tick, id: `${out.parts.length}/${channel}`, on: v >= 64 });
     if (channel === 9 || (kind !== 0x90 && kind !== 0x80)) continue;
 
     const key = channel * 128 + a;

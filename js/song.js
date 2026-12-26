@@ -208,6 +208,7 @@ export function buildExercise(song, passages, step) {
     ...n,
     sec: clock(n.tick),
     end: clock(n.tick + n.dur),
+    ringEnd: clock(n.ring ?? n.tick + n.dur),
     mine: step.type === 'B' || step.type === 'E' || step.type === n.hand,
   }));
   const beats = [];

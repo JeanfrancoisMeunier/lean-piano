@@ -6,6 +6,7 @@ const LONG = 8192; // graves : il faut une fenêtre longue pour distinguer deux 
 const SHORT = 4096;
 const LOW = 52;
 const HISTORY = 12;
+const TOP = 5000; // Hz : au-dessus, un micro de téléphone est peu fiable, et le métronome y sonne
 
 export const TUNING = { rise: 4, score: 0.6, scoreLow: 0.45, over: 3, peak: 1.15, refractory: 190, refractoryLow: 290, octave: 0.45 };
 
@@ -66,7 +67,7 @@ export class Ear {
     }
     if (this.rising(f0, false, [1, 2, 3, 4, 5, 6, 7]) < this.t.score) return false;
     // Une octave plus haut ne fait monter que les harmoniques paires.
-    if (this.rising(f0, false, [1, 3, 5, 7]) < 0.5) return false;
+    if (f0 * 3 < TOP && this.rising(f0, false, [1, 3, 5, 7]) < 0.5) return false;
     // Une octave ou une douzième plus bas contient les mêmes harmoniques : les siennes en plus la trahissent.
     if (!wanted.includes(pitch - 12) && this.rising(f0 / 2, false, [1, 3, 5, 7]) >= this.t.octave) return false;
     return wanted.includes(pitch - 19) || this.rising(f0 / 3, false, [1, 2, 4, 5]) < this.t.octave;
@@ -85,7 +86,7 @@ export class Ear {
     for (const h of orders) {
       const f = h * f0 * Math.sqrt(1 + 0.0003 * h * h);
       if (f < 100) continue;
-      if (f > 5000 || used === 7) break;
+      if (f > TOP || used === 7) break;
       used++;
       const bin = (f * size) / this.rate;
       const a = peakAt(now, bin);
@@ -98,7 +99,8 @@ export class Ear {
       const rise = 20 * Math.log10((a + floor) / (ref + floor));
       if (a > floor * this.t.over && rise > this.t.rise && a > beside * this.t.peak) good += w;
     }
-    return used < Math.min(2, orders.length) ? 0 : good / all;
+    const enough = f0 * 3 < TOP ? 2 : 1; // tout en haut du clavier, il ne reste qu'une ou deux harmoniques
+    return used < enough ? 0 : good / all;
   }
 }
 

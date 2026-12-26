@@ -116,7 +116,10 @@ async function showSongs() {
             },
           }, 'Supprimer'));
       })),
-      drop, input),
+      drop, input,
+      h('p', { className: 'quiet credit' }, 'Sons de piano : ',
+        h('a', { href: 'https://archive.org/details/SalamanderGrandPianoV3' }, 'Salamander Grand Piano'), ', Alexander Holm, ',
+        h('a', { href: 'https://creativecommons.org/licenses/by/3.0/deed.fr' }, 'CC BY 3.0'), ' (sons raccourcis et adaptés).')),
   );
 }
 
@@ -125,8 +128,12 @@ async function importFile(file) {
     const bytes = await file.arrayBuffer();
     const digest = await crypto.subtle.digest('SHA-256', bytes);
     const id = [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    if (await store.getSong(id)) {
-      toast('Ce morceau est déjà là, avec ta progression.');
+    const known = await store.getSong(id);
+    if (known) {
+      // relire le fichier apporte les nouveautés (la pédale, par exemple) sans toucher au découpage
+      const { notes } = buildSong(parseMidi(bytes), known);
+      await store.saveSong({ ...known, notes });
+      toast('Ce morceau était déjà là : ta progression est conservée.');
     } else {
       const song = buildSong(parseMidi(bytes), { id, name: file.name.replace(/\.midi?$/i, '') });
       await store.saveSong(song);
@@ -213,6 +220,7 @@ class Practice {
     Object.assign(this, { song, step });
     this.passages = getPassages(song);
     this.exercise = buildExercise(song, this.passages, step);
+    audio.load();
     this.settings = store.getSettings();
     this.pressed = new Map();
     this.fails = 0;

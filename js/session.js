@@ -65,7 +65,7 @@ export class Session {
     while (this.queue.length && this.queue[0].at <= now + AHEAD) {
       const e = this.queue.shift();
       if (e.click) this.onClick?.(e);
-      else this.onNote?.(e.note, e.at, ((e.note.end - e.note.sec) / this.speed) * 1000);
+      else this.onNote?.(e.note, e.at, (((e.note.ringEnd ?? e.note.end) - e.note.sec) / this.speed) * 1000);
     }
     if (this.mode === 'rhythm') {
       for (const e of this.judge.expected) {

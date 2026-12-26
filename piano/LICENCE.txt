@@ -1,0 +1,8 @@
+Salamander Grand Piano V3 (Yamaha C5)
+Auteur : Alexander Holm
+Licence : Creative Commons Attribution 3.0 (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+Source : https://archive.org/details/SalamanderGrandPianoV3
+
+Version MP3 réduite à 30 notes, reprise de https://github.com/Tonejs/audio
+Lean Piano raccourcit les sons et adapte leur hauteur, leur volume et leur brillance pendant la lecture.
