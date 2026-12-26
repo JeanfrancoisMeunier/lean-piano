@@ -1,13 +1,14 @@
-// Hors ligne : le réseau d'abord, la copie locale sinon.
-const CACHE = 'lean-piano-4';
+// Hors ligne : chaque version est copiée d'un bloc puis servie telle quelle, pour ne jamais mélanger deux versions.
+// Sur l'ordinateur (localhost), le réseau passe d'abord : les fichiers y sont toujours à jour.
+const CACHE = 'lean-piano-5';
 const SOUNDS = 'lean-piano-sons-1'; // gardés d'une version à l'autre
 const NOTES = ['A0', ...[1, 2, 3, 4, 5, 6, 7].flatMap((o) => ['C', 'Ds', 'Fs', 'A'].map((n) => n + o)), 'C8'].map((n) => `piano/${n}.mp3`);
 const FILES = ['./', 'style.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
-  ...['app', 'audio', 'hear', 'judge', 'mic', 'mic-worklet', 'midi', 'piano', 'progress', 'roll', 'session', 'song', 'store'].map((n) => `js/${n}.js`)];
+  ...['app', 'audio', 'backup', 'errormap', 'feedback', 'fingering', 'hear', 'judge', 'mic', 'mic-worklet', 'midi', 'piano', 'progress', 'roll', 'sections', 'session', 'song', 'store'].map((n) => `js/${n}.js`)];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
   // les sons se chargent à part : leur échec ne doit pas bloquer l'application
   e.waitUntil(caches.open(SOUNDS).then((c) => Promise.all(NOTES.map(async (f) => {
     if (!(await c.match(f))) await c.add(f).catch(() => {});
@@ -28,12 +29,10 @@ self.addEventListener('fetch', (e) => {
       return res;
     }
     const cache = await caches.open(CACHE);
-    try {
-      const res = await fetch(e.request);
-      if (res.ok) cache.put(e.request, res.clone());
-      return res;
-    } catch {
-      return (await cache.match(e.request, { ignoreSearch: true })) ?? Response.error();
+    const kept = () => cache.match(e.request, { ignoreSearch: true });
+    if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+      return fetch(e.request).catch(async () => (await kept()) ?? Response.error());
     }
+    return (await kept()) ?? fetch(e.request);
   })());
 });

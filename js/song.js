@@ -209,11 +209,13 @@ export function buildExercise(song, passages, step) {
     sec: clock(n.tick),
     end: clock(n.tick + n.dur),
     ringEnd: clock(n.ring ?? n.tick + n.dur),
-    mine: step.type === 'B' || step.type === 'E' || step.type === n.hand,
+    mine: (step.type !== 'R' && step.type !== 'L') || step.type === n.hand,
   }));
   const beats = [];
+  const measures = [];
   for (let m = passages[step.from].first; m <= passages[step.passage].last; m++) {
     const { start, end, den } = song.measures[m];
+    measures.push({ index: m, startSec: clock(start), endSec: clock(end) });
     for (let t = start, k = 0; t < end; t += (song.ppq * 4) / den, k++) beats.push({ sec: clock(t), accent: k === 0 });
   }
   const { start, end, num } = song.measures[passages[step.from].first];
@@ -221,6 +223,7 @@ export function buildExercise(song, passages, step) {
     notes,
     groups: groupNotes(notes.filter((n) => n.mine), song.ppq),
     beats,
+    measures,
     startSec: clock(startTick),
     endSec: clock(endTick),
     measureSec: clock(end) - clock(start),

@@ -10,7 +10,7 @@ export class WaitJudge {
     this.index = 0;
     this.played = new Set();
     this.early = new Set();
-    this.wrong = new Set();
+    this.wrong = new Map(); // groupe -> hauteurs jouées par erreur
   }
 
   get done() {
@@ -39,7 +39,7 @@ export class WaitJudge {
       return 'good';
     }
     if (group.pitches.includes(pitch)) return 'ignored';
-    this.wrong.add(this.index);
+    this.wrong.set(this.index, [...(this.wrong.get(this.index) ?? []), pitch]);
     return 'wrong';
   }
 
@@ -59,6 +59,7 @@ export class WaitJudge {
       errors,
       accuracy: total ? 1 - errors / total : 1,
       success: this.done && errors <= allowance(total, 0.1),
+      details: this.groups.map((g, i) => ({ sec: g.sec, pitches: g.pitches, notes: g.notes, wrong: this.wrong.get(i) ?? [] })),
     };
   }
 }
@@ -70,8 +71,7 @@ export class RhythmJudge {
     this.missRatio = missRatio;
     this.expected = expected.map((e) => ({ ...e, hit: false }));
     this.first = Math.min(...expected.map((e) => e.at));
-    this.extras = 0;
-    this.gaps = [];
+    this.wrongs = []; // notes en trop : { pitch, at }
   }
 
   noteOn(pitch, at) {
@@ -83,27 +83,30 @@ export class RhythmJudge {
     }
     if (best) {
       best.hit = true;
-      this.gaps.push(at - best.at);
+      best.gap = at - best.at;
       return { status: 'good', expected: best };
     }
     if (at < this.first - this.windowMs) return { status: 'ignored' };
-    this.extras++;
+    this.wrongs.push({ pitch, at });
     return { status: 'wrong' };
   }
 
   result() {
     const total = this.expected.length;
+    const extras = this.wrongs.length;
     const missed = this.expected.filter((e) => !e.hit).length;
     const max = allowance(total, this.missRatio);
-    const gaps = this.gaps.sort((a, b) => a - b);
+    const gaps = this.expected.filter((e) => e.hit).map((e) => e.gap).sort((a, b) => a - b);
     return {
       total,
-      errors: missed + this.extras,
+      errors: missed + extras,
       missed,
-      extras: this.extras,
+      extras,
       gap: gaps[gaps.length >> 1] ?? 0, // retard habituel, en ms
       accuracy: total ? (total - missed) / total : 1,
-      success: missed <= max && this.extras <= max,
+      success: missed <= max && extras <= max,
+      details: this.expected.map((e) => ({ pitch: e.pitch, notes: e.notes ?? [], gap: e.hit ? e.gap : null })),
+      wrongs: this.wrongs,
     };
   }
 }

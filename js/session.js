@@ -106,7 +106,13 @@ export class Session {
 
   finish() {
     this.running = false;
-    this.onEnd?.(this.mode === 'listen' ? null : this.judge.result());
+    if (this.mode === 'listen') return this.onEnd?.(null);
+    const result = this.judge.result();
+    if (result.wrongs) {
+      const { startSec } = this.exercise;
+      result.wrongs = result.wrongs.map(({ pitch, at }) => ({ pitch, sec: startSec - this.lead + ((at - this.t0) / 1000) * this.speed }));
+    }
+    this.onEnd?.(result);
   }
 
   stop() {

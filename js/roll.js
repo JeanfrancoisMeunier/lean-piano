@@ -77,7 +77,33 @@ export class Roll {
     return (y < this.line + this.keyHeight * 0.62 ? hit(true) : null) ?? hit(false);
   }
 
-  // scene : { notes, beats, pos, marks, pressed: Map(pitch -> statut), expected: Map(pitch -> main), flats }
+  // Note dessinée sous ce point, la plus proche du doigt.
+  noteAt(x, y, scene) {
+    if (y >= this.line) return null;
+    const scale = this.line / SECONDS;
+    let best = null;
+    let nearest = 14;
+    for (const n of scene.notes) {
+      const k = n.mine && this.keys.get(n.pitch);
+      if (!k) continue;
+      const bottom = this.line - (n.sec - scene.pos) * scale;
+      const top = Math.min(this.line - (n.end - scene.pos) * scale + 2, bottom - 8);
+      const far = Math.hypot(Math.max(k.x - x, 0, x - k.x - k.w), Math.max(top - y, 0, y - bottom));
+      if (far < nearest) {
+        nearest = far;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  // Durée du morceau (s) correspondant à un déplacement vertical en pixels.
+  seconds(pixels) {
+    return (pixels / this.line) * SECONDS;
+  }
+
+  // scene : { notes, beats, pos, marks, pressed: Map(pitch -> statut), expected: Map(pitch -> main),
+  //           fingers: Map(note -> doigt) ou null, chosen: note sélectionnée, flats }
   draw(scene) {
     const { ctx, width, line } = this;
     const scale = line / SECONDS;
@@ -133,12 +159,30 @@ export class Roll {
     }
     ctx.fillStyle = mark === 'good' || k.black ? c.dark : c.main;
     ctx.fill();
-    if (k.w >= 17 && bottom - top >= 13) {
-      ctx.fillStyle = k.black || mark === 'good' ? '#ffffff' : c.text;
+    if (n === scene.chosen) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    const finger = scene.fingers?.get(n);
+    const tall = bottom - top;
+    ctx.fillStyle = k.black || mark === 'good' ? '#ffffff' : c.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    let base = bottom - 4;
+    if (finger && k.w >= 7) {
+      if (tall < 15) {
+        // note trop courte pour contenir le chiffre : on l'écrit juste au-dessus
+        ctx.fillStyle = INK;
+        base = top - 2;
+      }
+      ctx.font = `700 ${Math.min(16, Math.max(10, k.w * 0.6))}px "Segoe UI", system-ui, sans-serif`;
+      ctx.fillText(finger, k.x + k.w / 2, base);
+      base -= 16;
+    }
+    if (k.w >= 17 && base - top >= 9) {
       ctx.font = `600 ${Math.min(13, Math.max(9, k.w * 0.42))}px "Segoe UI", system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText(noteName(n.pitch, scene.flats), k.x + k.w / 2, bottom - 4, k.w - 2);
+      ctx.fillText(noteName(n.pitch, scene.flats), k.x + k.w / 2, base, k.w - 2);
     }
   }
 
@@ -161,7 +205,13 @@ export class Roll {
         if (state === 'wrong') ctx.fillStyle = FELT;
         ctx.fill();
         if (state === 'wrong') this.cross(k.x + k.w / 2, line + h - Math.min(14, k.w), Math.min(5, k.w / 4));
-        if (!black && p % 12 === 0 && k.w >= 11 && !state) {
+        const finger = hand && !state && scene.expectedFingers?.get(p);
+        if (finger && k.w >= 7) {
+          ctx.fillStyle = black ? '#ffffff' : COLORS[hand].text;
+          ctx.font = `700 ${Math.min(18, Math.max(11, k.w * 0.7))}px "Segoe UI", system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(finger, k.x + k.w / 2, line + h - 10);
+        } else if (!black && p % 12 === 0 && k.w >= 11 && !state) {
           ctx.fillStyle = hand ? COLORS[hand].text : '#4d5753';
           ctx.font = `${p === 60 ? 700 : 400} ${Math.min(12, k.w * 0.55)}px "Segoe UI", system-ui, sans-serif`;
           ctx.textAlign = 'center';
