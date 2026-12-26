@@ -141,6 +141,63 @@ summary { font-size: 1.125rem; font-weight: 650; padding-block: .6rem; cursor: p
 .meter { display: block; width: 100%; max-width: 160px; height: 6px; margin-bottom: .3rem; background: var(--line); border-radius: 3px; overflow: hidden; }
 .meter i { display: block; height: 100%; width: 0; background: var(--good); }
 
+/* catalogue */
+.rhythm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; }
+.rhythm > a { display: flex; align-items: center; min-height: 44px; }
+.catalogue section { margin-top: 1rem; }
+.catalogue h3 { margin: 0 0 .25rem; font-size: 1rem; font-weight: 650; }
+.catalogue li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.catalogue li > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.catalogue li > :last-child { flex: none; min-width: 5.5rem; justify-content: center; }
+.catalogue .credit { margin-top: 1rem; }
+
+/* écran « Ta progression » */
+.progress { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
+.progress section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.progress h3, .progress h4 { margin: 0; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.progress h4 { font-size: .9375rem; }
+.progress .note { font-size: .875rem; }
+.week { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.5rem; }
+.week ol { display: flex; gap: .5rem; }
+.week li { display: grid; justify-items: center; gap: .2rem; font-size: .875rem; color: var(--quiet); }
+.week .now { color: var(--ink); font-weight: 700; }
+.week .day { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid #78827d; }
+.week .day.played { background: var(--good); border-color: var(--good); }
+.week .now .day:not(.played) { border: 3px solid var(--ink); }
+.week .day.future { border-style: dashed; }
+.week .now .played { outline: 2px solid var(--ink); outline-offset: 2px; }
+.week svg { width: 18px; fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.aim { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.aim .segmented { flex: 0 1 308px; }
+.aim .segmented button { flex: 1; min-width: 0; padding-inline: 0; }
+.weeks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 560px; }
+.weeks > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; font-size: .8125rem; line-height: 1.4; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.weeks strong { font-size: .875rem; font-weight: 600; color: var(--ink); }
+.weeks i { width: 24px; background: var(--quiet); border-radius: 4px 4px 0 0; }
+.weeks span { width: 100%; text-align: center; border-top: 1px solid #98a29d; padding-top: .25rem; }
+.weeks small { font-size: inherit; }
+@media (max-width: 420px) { .weeks span { font-size: .75rem; } }
+.weeks .now i { background: var(--ink); }
+.weeks .now span { color: var(--ink); font-weight: 700; }
+.learned > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: 1.1rem 0; border-top: 1px solid var(--line); }
+.learned .row { align-items: baseline; }
+.learned .share { flex: none; }
+.curve { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: .4rem .5rem; font-size: .8125rem; color: var(--quiet); padding: .5rem 6px 0 0; }
+.curve .scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; margin-block: -.6rem; }
+.curve .plot { position: relative; height: 110px; }
+.curve svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.curve path { fill: none; }
+.curve .grid { stroke: var(--line); }
+.curve .area { fill: var(--good); opacity: .12; }
+.curve .line { stroke: var(--good); stroke-width: 2; stroke-linejoin: round; }
+.curve .plot i { position: absolute; right: -6px; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--good); border: 2px solid var(--ground); }
+.curve .dates { grid-column: 2; display: flex; justify-content: space-between; }
+.hard li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.hard li a, .waiting li a { display: flex; align-items: center; min-height: 44px; }
+.hard li span { flex: none; font-size: .9375rem; }
+.waiting ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.waiting li { overflow-wrap: anywhere; }
+
 #toast {
   position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none;
   background: var(--ink); color: #fff; padding: .75rem 1.25rem; border-radius: 8px; width: max-content; max-width: min(92vw, 520px);

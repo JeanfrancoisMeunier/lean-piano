@@ -1,6 +1,7 @@
 // Morceaux dans IndexedDB, progression et réglages dans localStorage. Rien ne quitte l'appareil.
 import { convertRungs } from './backup.js';
 import { RUNGS } from './progress.js';
+import { cleanHistory } from './history.js';
 
 let opening;
 function db() {
@@ -48,6 +49,11 @@ export async function deleteSong(id) {
   await run('readwrite', (s) => s.delete(id));
   localStorage.removeItem(keyOf(id));
   localStorage.removeItem(oldKeyOf(id));
+  const history = getHistory();
+  if (history.learned[id]) {
+    delete history.learned[id]; // les jours joués, eux, restent
+    saveHistory(history);
+  }
 }
 
 const read = (key, fallback) => {
@@ -70,3 +76,5 @@ export function getProgress(id) {
 export const saveProgress = (id, steps) => localStorage.setItem(keyOf(id), JSON.stringify({ rungs: RUNGS, steps }));
 export const getSettings = () => ({ metronome: true, otherHand: true, zoom: null, fingers: true, savedAt: null, mic: false, micDelay: 40, ...read('lean-piano:settings', {}) });
 export const saveSettings = (s) => localStorage.setItem('lean-piano:settings', JSON.stringify(s));
+export const getHistory = () => cleanHistory(read('lean-piano:history', null));
+export const saveHistory = (h) => localStorage.setItem('lean-piano:history', JSON.stringify(h));

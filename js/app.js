@@ -1,3 +1,4 @@
+import { h } from './dom.js';
 import { parseMidi } from './midi.js';
 import { buildSong, getPassages, allSteps, stepsFor, splitPassage, mergePassage, makeClock, buildExercise } from './song.js';
 import { Session } from './session.js';
@@ -7,6 +8,9 @@ import { analyseRun, focusExercise } from './feedback.js';
 import { drawErrorMap } from './errormap.js';
 import { fingersFor, fingerKey, setFinger } from './fingering.js';
 import { makeBackup, readBackup, mergeBackup, backupFileName, shareOrDownload } from './backup.js';
+import { addRun, setGoal, hardSteps } from './history.js';
+import { progressView, weekStrip } from './progressview.js';
+import { catalogueBox, loadPiece, songId } from './catalogue.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
 import { Piano, supported } from './piano.js';
@@ -17,17 +21,6 @@ const app = document.getElementById('app');
 const HANDS = { R: 'Main droite', L: 'Main gauche', B: 'Deux mains', E: 'Enchaîner', S: 'Section', M: 'Morceau entier' };
 
 // ---------- petits outils ----------
-
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k in el && k !== 'list') el[k] = v;
-    else if (v !== false && v != null) el.setAttribute(k, v);
-  }
-  el.append(...children.flat().filter((c) => c != null && c !== false));
-  return el;
-}
 
 let toastTimer;
 function toast(text) {
@@ -83,6 +76,12 @@ async function route() {
   view?.close();
   view = null;
   const [, id, passage, type] = location.hash.split('/');
+  if (id === 'progres') {
+    const songs = await sortedSongs();
+    if (mine !== token) return;
+    window.scrollTo(0, 0);
+    return showProgress(songs);
+  }
   const song = id ? await store.getSong(id) : null;
   if (mine !== token) return;
   window.scrollTo(0, 0);
@@ -98,8 +97,10 @@ function header(...content) {
 
 // ---------- écran : morceaux ----------
 
+const sortedSongs = async () => (await store.listSongs()).sort((a, b) => a.name.localeCompare(b.name));
+
 async function showSongs() {
-  const songs = (await store.listSongs()).sort((a, b) => a.name.localeCompare(b.name));
+  const songs = await sortedSongs();
   const input = h('input', {
     type: 'file',
     // le sélecteur d'Android grise souvent les .mid quand on filtre par type
@@ -112,6 +113,9 @@ async function showSongs() {
   app.replaceChildren(
     header(h('h1', {}, 'Lean Piano')),
     h('main', { className: 'page' },
+      songs.length > 0 && h('section', { className: 'rhythm' },
+        weekStrip({ history: store.getHistory(), today: dayString() }),
+        h('a', { href: '#/progres' }, 'Voir ma progression')),
       songs.length > 0 && h('ul', { className: 'songs' }, songs.map((song) => {
         const done = completion(songSteps(song, getPassages(song)), store.getProgress(song.id));
         return h('li', {},
@@ -130,11 +134,22 @@ async function showSongs() {
           }, 'Supprimer'));
       })),
       drop, input,
+      catalogueBox({ have: new Set(songs.map((s) => s.id)), open: !songs.length, href: link, onAdd: addPiece }),
       backupBox(songs),
       h('p', { className: 'quiet credit' }, 'Sons de piano : ',
         h('a', { href: 'https://archive.org/details/SalamanderGrandPianoV3' }, 'Salamander Grand Piano'), ', Alexander Holm, ',
         h('a', { href: 'https://creativecommons.org/licenses/by/3.0/deed.fr' }, 'CC BY 3.0'), ' (sons raccourcis et adaptés).')),
   );
+}
+
+async function addPiece(piece) {
+  try {
+    // un autre onglet a pu l'ajouter : on ne touche pas à son découpage ni à ses doigtés
+    if (!(await store.getSong(songId(piece)))) await store.saveSong(await loadPiece(piece));
+    location.hash = link(songId(piece));
+  } catch {
+    toast("Ce morceau n'a pas pu être ajouté. Vérifie ta connexion, puis réessaie.");
+  }
 }
 
 // La progression ne vit que dans ce navigateur : un fichier la met à l'abri ou la porte sur un autre appareil.
@@ -158,7 +173,7 @@ async function save(songs) {
   const progress = Object.fromEntries(songs.map((s) => [s.id, store.getProgress(s.id)]));
   const now = new Date();
   try {
-    const how = await shareOrDownload(makeBackup({ songs, progress, settings }, now), backupFileName(now));
+    const how = await shareOrDownload(makeBackup({ songs, progress, settings, history: store.getHistory() }, now), backupFileName(now));
     if (how === 'cancelled') return;
     store.saveSettings({ ...settings, savedAt: now.toISOString() });
     toast(how === 'shared' ? 'Sauvegarde envoyée.' : 'Sauvegarde enregistrée dans tes téléchargements.');
@@ -174,9 +189,10 @@ async function restore(file) {
     const songs = await store.listSongs();
     const ids = [...songs.map((s) => s.id), ...Object.keys(backup.progress)];
     const progress = Object.fromEntries(ids.map((id) => [id, store.getProgress(id)]));
-    const merged = mergeBackup({ songs, progress }, backup);
+    const merged = mergeBackup({ songs, progress, history: store.getHistory() }, backup);
     for (const song of merged.songs) await store.saveSong(song);
     for (const [id, p] of Object.entries(merged.progress)) store.saveProgress(id, p);
+    if (merged.history) store.saveHistory(merged.history);
     if (!songs.length) {
       // appareil neuf : on reprend aussi les réglages
       const kept = Object.entries(backup.settings).filter(([k, v]) => ['metronome', 'otherHand', 'fingers'].includes(k) && typeof v === 'boolean');
@@ -224,6 +240,28 @@ addEventListener('drop', (e) => {
   const file = e.dataTransfer?.files[0];
   if (file) importFile(file);
 });
+
+// ---------- écran : progression ----------
+
+function showProgress(songs) {
+  app.replaceChildren(
+    header(h('a', { href: '#/' }, 'Morceaux')),
+    h('main', { className: 'page' },
+      h('h1', {}, 'Ta progression'),
+      progressView({
+        history: store.getHistory(),
+        today: dayString(),
+        onGoal: (n) => store.saveHistory(setGoal(store.getHistory(), n)),
+        songs: songs.map((song) => {
+          const steps = songSteps(song, getPassages(song));
+          const progress = store.getProgress(song.id);
+          return {
+            id: song.id, name: song.name, done: completion(steps, progress), href: link(song.id),
+            hard: hardSteps(steps, progress).map((s) => ({ label: `${place(s)}, ${HANDS[s.type].toLowerCase()}`, plays: s.plays, href: link(song.id, s) })),
+          };
+        }),
+      })));
+}
 
 // ---------- écran : un morceau ----------
 
@@ -318,6 +356,7 @@ class Practice {
     this.settings = store.getSettings();
     this.pressed = new Map();
     this.fails = 0;
+    this.spent = 0; // temps joué depuis le dernier essai noté (ms)
     this.wasReview = Boolean(this.entry.masteredOn);
     this.wasConnected = piano.connected;
     this.mic = new Mic({
@@ -660,6 +699,7 @@ class Practice {
     this.received = 0;
     this.hint = false;
     if (!listening) this.canAnswer = true;
+    this.startedAt = listening ? null : performance.now();
     this.session = new Session(this.exercise, {
       mode,
       speed: listening && this.mode === 'wait' ? 1 : this.speed,
@@ -680,7 +720,20 @@ class Practice {
     if (this.hint) this.say('Le morceau attend tes notes', "Connecte le piano, utilise le micro, ou joue sur le clavier à l'écran.");
   }
 
+  countTime() {
+    if (this.startedAt != null) this.spent += performance.now() - this.startedAt;
+    this.startedAt = null;
+  }
+
+  // Garde une trace de l'essai pour l'écran de progression.
+  log(run) {
+    this.countTime();
+    store.saveHistory(addRun(store.getHistory(), { day: dayString(), ms: this.spent, ...run }));
+    this.spent = 0;
+  }
+
   stop() {
+    this.countTime();
     clearTimeout(this.waiting);
     this.waiting = null;
     this.session?.stop();
@@ -699,6 +752,7 @@ class Practice {
       if (!this.source) return this.again(900); // piano non connecté : on boucle, l'élève se juge
       // personne n'a joué : l'essai ne compte pas
       this.stop();
+      this.spent = 0;
       return this.say('Aucune note reçue', this.source === 'mic'
         ? 'Rapproche l’appareil du piano. Cet essai ne compte pas.'
         : 'Cet essai ne compte pas. Relance quand tu es prêt.');
@@ -717,6 +771,7 @@ class Practice {
   }
 
   focusReport(success, detail) {
+    this.log({ success });
     this.wins = success ? this.wins + 1 : 0;
     if (this.wins >= FOCUS_WINS) {
       this.focus(null);
@@ -762,7 +817,9 @@ class Practice {
     this.fails = success ? 0 : this.fails + 1;
 
     const reviewed = this.wasReview && success && before.due !== after.due;
-    if ((after.masteredOn && !before.masteredOn) || reviewed) {
+    const mastered = Boolean(after.masteredOn && !before.masteredOn);
+    this.log({ success, mastered, reviewed, songId: this.song.id, learned: completion(songSteps(this.song, this.passages), progress) });
+    if (mastered || reviewed) {
       const next = this.nextStep();
       this.session = null;
       this.lock?.release();

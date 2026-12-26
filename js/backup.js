@@ -2,6 +2,7 @@
 import { RUNGS, dayString, addDays, emptyEntry, completion } from './progress.js';
 import { getPassages, allSteps } from './song.js';
 import { longSteps } from './sections.js';
+import { isDay, emptyHistory, cleanHistory, mergeHistory } from './history.js';
 
 const APP = 'lean-piano';
 const FORMAT = 1;
@@ -10,7 +11,6 @@ const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 
 const isObject = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isCount = (x) => Number.isSafeInteger(x) && x >= 0;
-const isDay = (x) => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(`${x}T00:00:00Z`)) && addDays(x, 0) === x;
 const increasing = (list) => list.every((x, i) => !i || x > list[i - 1]);
 
 // Reconstruit un objet clé par clé ; « keep » renvoie undefined pour écarter une valeur.
@@ -19,7 +19,7 @@ const rebuild = (object, keep) => Object.fromEntries(Object.entries(isObject(obj
   .map(([key, value]) => [key, keep(value, key)])
   .filter(([, value]) => value !== undefined));
 
-export function makeBackup({ songs, progress, settings }, now = new Date()) {
+export function makeBackup({ songs, progress, settings, history }, now = new Date()) {
   return {
     app: APP,
     format: FORMAT,
@@ -28,6 +28,7 @@ export function makeBackup({ songs, progress, settings }, now = new Date()) {
     songs,
     progress,
     settings: rebuild(settings, (value, key) => (DEVICE_ONLY.has(key) ? undefined : value)),
+    ...(history && { history }),
   };
 }
 
@@ -69,6 +70,7 @@ export function readBackup(text) {
     songs: [...songs.values()],
     progress,
     settings: rebuild(data.settings, (v, key) => (!DEVICE_ONLY.has(key) && ['boolean', 'number', 'string'].includes(typeof v) ? v : undefined)),
+    ...(isObject(data.history) && { history: cleanHistory(data.history) }), // absent des anciennes sauvegardes
     ...(ignored && { ignored }),
   };
 }
@@ -191,7 +193,15 @@ export function mergeBackup(current, backup) {
     }
   }
   const updated = current.songs.filter((s) => changed.has(s.id)).length;
-  return { songs: [...songs.values()], progress, added, updated };
+  const known = current.history || backup.history;
+  return { songs: [...songs.values()], progress, added, updated, ...(known && { history: restoreHistory(current.history, backup.history) }) };
+}
+
+// Un objectif réglé sur cet appareil n'est pas remplacé par celui d'une sauvegarde.
+function restoreHistory(mine, theirs) {
+  const { goal } = cleanHistory(mine);
+  const merged = mergeHistory(mine, theirs);
+  return goal === emptyHistory().goal ? merged : { ...merged, goal };
 }
 
 // ---------- fichier ----------
